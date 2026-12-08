@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard Penyiraman ESP32</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body data-mode="{{ mode }}">
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">PEMANTAUAN LOKAL · ESP32</p>
+      <h1>Dashboard penyiraman</h1>
+      <p class="subtitle">Data diterima oleh laptop dan disimpan lokal. Website tidak mengendalikan pompa.</p>
+    </div>
+    <div class="header-status">
+      <span id="modeBadge" class="badge {{ 'badge-demo' if mode == 'demo' else 'badge-live' }}">
+        {{ 'SIMULASI / DEMO' if mode == 'demo' else 'HARDWARE' }}
+      </span>
+      <span id="clock">--:--:-- WIB</span>
+    </div>
+  </header>
+
+  {% if mode == 'demo' %}
+  <aside class="demo-banner" role="status">
+    <strong>Mode simulasi aktif.</strong> Data buatan disimpan di basis data terpisah dan tidak boleh dipakai sebagai hasil eksperimen.
+  </aside>
+  {% endif %}
+
+  <main>
+    <section class="connection-panel" aria-labelledby="connectionTitle">
+      <div>
+        <p class="section-kicker">STATUS SISTEM</p>
+        <h2 id="connectionTitle"><span id="connectionDot" class="status-dot"></span><span id="connectionLabel">Memuat status…</span></h2>
+        <p id="connectionDetail" class="muted">Menunggu backend lokal.</p>
+      </div>
+      <div id="portControls" class="port-controls" {% if mode == 'demo' %}hidden{% endif %}>
+        <label for="portSelect">COM port</label>
+        <select id="portSelect"><option value="">Memuat port…</option></select>
+        <button id="refreshPorts" class="button button-secondary" type="button">Muat ulang</button>
+        <button id="connectPort" class="button" type="button">Hubungkan</button>
+        <p class="hint">Tutup Arduino Serial Monitor terlebih dahulu agar port tidak dibuka dua aplikasi.</p>
+      </div>
+      <div class="last-update">
+        <span>Pembaruan terakhir</span>
+        <strong id="lastUpdate">Belum ada data</strong>
+      </div>
+    </section>
+
+    <section class="metric-grid" aria-label="Ringkasan sensor">
+      <article class="metric-card metric-primary">
+        <div class="metric-heading"><span>Kelembapan tanah</span><span id="soilQuality" class="mini-status">—</span></div>
+        <div><strong id="soilPercent" class="metric-value">—</strong><span class="unit">%</span></div>
+        <p>ADC mentah: <b id="soilAdc">data tidak tersedia</b></p>
+      </article>
+      <article class="metric-card">
+        <div class="metric-heading"><span>Perintah relay / pompa</span><span class="sensor-tag">GPIO26</span></div>
+        <strong id="relayCommand" class="metric-value metric-text">—</strong>
+        <span id="relay2Command" class="sensor-tag" hidden></span>
+        <p>Status perintah firmware, bukan bukti kontak relay tertutup.</p>
+      </article>
+      <article class="metric-card">
+        <div class="metric-heading"><span>Tegangan pompa</span><span class="sensor-tag">INA219</span></div>
+        <div><strong id="voltage" class="metric-value">—</strong><span class="unit">V</span></div>
+        <p>Sisi pompa (VIN−), bukan pengukuran baterai terus-menerus.</p>
+      </article>
+      <article class="metric-card">
+        <div class="metric-heading"><span>Arus pompa</span><span id="inaStatus" class="mini-status">belum diketahui</span></div>
+        <div><strong id="current" class="metric-value">—</strong><span class="unit">A</span></div>
+        <p>Nilai kecil negatif dapat berasal dari offset pengukuran.</p>
+      </article>
+      <article class="metric-card">
+        <div class="metric-heading"><span>Daya pompa</span></div>
+        <div><strong id="power" class="metric-value">—</strong><span class="unit">W</span></div>
+        <p>Daya yang dilaporkan firmware ESP32.</p>
+      </article>
+      <article class="metric-card">
+        <div class="metric-heading"><span>Intensitas cahaya</span><span class="sensor-tag">BH1750</span></div>
+        <div><strong id="lightLux" class="metric-value">—</strong><span class="unit">lx</span></div>
+        <p id="lightStatus">Menunggu data cahaya</p>
+      </article>
+      <article class="metric-card unavailable-card">
+        <div class="metric-heading"><span>Energi lain</span><span class="mini-status unknown">belum ada sensor</span></div>
+        <strong class="metric-value metric-text">Baterai & superkapasitor</strong>
+        <p>Tidak ditampilkan sebagai angka sampai ada jalur ukur terpisah.</p>
+      </article>
+    </section>
+
+    <section class="section-block">
+      <div class="section-header">
+        <div><p class="section-kicker">RIWAYAT LOKAL</p><h2>Tren pengukuran</h2></div>
+        <div class="range-tabs" role="group" aria-label="Rentang grafik">
+          <button class="range-button active" data-range="15m">15 menit</button>
+          <button class="range-button" data-range="1h">1 jam</button>
+          <button class="range-button" data-range="24h">24 jam</button>
+        </div>
+      </div>
+      <div class="chart-toolbar">
+        <div class="chart-actions" role="group" aria-label="Navigasi waktu semua grafik">
+          <button type="button" id="earlier" aria-label="Geser lebih awal" title="Geser lebih awal" disabled>‹</button>
+          <button type="button" id="zoomOut" disabled>− Perkecil</button>
+          <button type="button" id="zoomIn">+ Perbesar</button>
+          <button type="button" id="later" aria-label="Geser lebih akhir" title="Geser lebih akhir" disabled>›</button>
+          <button type="button" id="resumeChart" disabled>Kembali live</button>
+        </div>
+        <span id="chartWindow" role="status">Memuat riwayat…</span>
+      </div>
+      <p class="chart-guide">Klik atau ketuk grafik untuk memilih sampel, lalu perbesar di sekitar waktu itu. Gunakan tombol panah pada grafik untuk menelusuri sampel.</p>
+      <div class="chart-grid">
+        <article class="chart-card chart-wide">
+          <h3>Arus pompa <span>A</span></h3><canvas id="currentChart"></canvas>
+          <div class="relay-key"><strong>Perintah relay pompa (R1)</strong>
+            <span><i class="relay-on"></i>ON</span><span><i class="relay-off"></i>OFF</span>
+          </div>
+          <details class="relay-detail"><summary id="relayCount">Waktu perubahan perintah</summary>
+            <ol id="relayTimes"></ol>
+          </details>
+        </article>
+        <article class="chart-card"><h3>Kelembapan tanah <span>%</span></h3><canvas id="soilChart"></canvas></article>
+        <article class="chart-card"><h3>Intensitas cahaya <span>BH1750 · lx</span></h3><canvas id="lightChart"></canvas></article>
+        <article class="chart-card"><h3>Tegangan pompa <span>V</span></h3><canvas id="voltageChart"></canvas></article>
+        <article class="chart-card"><h3>Daya pompa <span>W</span></h3><canvas id="powerChart"></canvas></article>
+      </div>
+      <div class="range-stats">
+        <table>
+          <caption>Ringkasan rentang terpilih</caption>
+          <thead><tr><th scope="col">Pengukuran</th><th scope="col">Minimum</th><th scope="col">Rata-rata</th>
+            <th scope="col">Maksimum</th><th scope="col">Sampel valid</th></tr></thead>
+          <tbody>
+          {% for key, label in [('soil_percent', 'Kelembapan tanah (%)'), ('light_lux', 'Cahaya (lx)'), ('pump_voltage_v', 'Tegangan (V)'), ('pump_current_a', 'Arus (A)'), ('pump_power_w', 'Daya (W)')] %}
+            <tr data-metric="{{ key }}"><th scope="row">{{ label }}</th><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="lower-grid">
+      <article class="section-block events-block">
+        <div class="section-header"><div><p class="section-kicker">DIAGNOSTIK</p><h2>Kejadian terbaru</h2></div></div>
+        <div id="eventList" class="event-list"><p class="empty-state">Belum ada kejadian.</p></div>
+      </article>
+      <article class="section-block action-block">
+        <p class="section-kicker">KONTEKS EKSPERIMEN</p>
+        <h2>Catatan & ekspor</h2>
+        <label for="weatherSelect">Cuaca (input manual, bukan sensor)</label>
+        <select id="weatherSelect">
+          <option value="tidak dicatat">Tidak dicatat</option>
+          <option value="cerah">Cerah</option>
+          <option value="mendung">Mendung</option>
+          <option value="hujan">Hujan</option>
+        </select>
+        <label for="weatherNote">Catatan singkat</label>
+        <input id="weatherNote" maxlength="200" placeholder="Contoh: hujan ringan sejak 14.10">
+        <button id="saveWeather" class="button" type="button">Simpan penanda cuaca</button>
+        <a class="button button-secondary export-link" href="/api/export.csv">Ekspor CSV {{ 'simulasi' if mode == 'demo' else 'eksperimen' }}</a>
+        <p id="actionMessage" class="hint" aria-live="polite"></p>
+      </article>
+    </section>
+  </main>
+
+  <footer>Berjalan hanya di <strong>127.0.0.1</strong> · Firmware tetap menjadi pengendali utama relay.</footer>
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>
+

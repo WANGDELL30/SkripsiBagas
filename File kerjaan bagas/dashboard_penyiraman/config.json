@@ -1,0 +1,28 @@
+{
+  "serial": {
+    "port": null,
+    "baudrate": 115200,
+    "timeout_seconds": 1.0,
+    "reconnect_seconds": 3.0
+  },
+  "monitoring": {
+    "stale_after_seconds": 5.0,
+    "near_zero_current_a": 0.05,
+    "on_zero_current_delay_seconds": 4.0,
+    "off_current_warning_a": 0.10,
+    "pump_voltage_min_v": 10.5,
+    "pump_voltage_max_v": 14.5,
+    "event_cooldown_seconds": 30.0
+  },
+  "soil_calibration": {
+    "adc_wet": null,
+    "adc_dry": null,
+    "note": "WAJIB diisi dari nilai kalibrasi firmware pengguna; tidak boleh ditebak. Dipakai hanya untuk peringatan rentang ADC, bukan menghitung ulang kelembapan."
+  },
+  "storage": {
+    "hardware_database": "data/eksperimen.sqlite3",
+    "demo_database": "data/demo.sqlite3",
+    "max_history_points": 900
+  }
+}
+
